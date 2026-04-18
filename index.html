@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>ポケモン名前クイズ</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            background: #f0f8ff;
+            min-height: 100vh;
+            padding-bottom: calc(16px + env(safe-area-inset-bottom));
+        }
+        h1 { text-align: center; color: #2a7a4f; padding: 16px; font-size: 1.3rem; }
+        .tabs {
+            display: flex;
+            overflow-x: auto;
+            padding: 8px 12px;
+            gap: 6px;
+            scrollbar-width: none;
+            -webkit-overflow-scrolling: touch;
+        }
+        .tabs::-webkit-scrollbar { display: none; }
+        .tab {
+            flex-shrink: 0;
+            padding: 8px 14px;
+            border-radius: 20px;
+            border: none;
+            background: #ddd;
+            cursor: pointer;
+            font-size: 0.82rem;
+            font-weight: bold;
+            min-height: 40px;
+        }
+        .tab.active { background: #4CAF50; color: white; }
+        .quiz-area { display: flex; flex-direction: column; align-items: center; padding: 20px 16px; gap: 14px; }
+        .pokemon-image { width: 180px; height: 180px; object-fit: contain; max-width: 60vw; }
+        .pokemon-number { color: #aaa; font-size: 0.8rem; }
+        .input-area { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; max-width: 320px; }
+        input[type="text"] {
+            width: 100%;
+            padding: 12px 16px;
+            border-radius: 24px;
+            border: 2px solid #ccc;
+            font-size: 16px;
+            text-align: center;
+            outline: none;
+            -webkit-appearance: none;
+            appearance: none;
+        }
+        input[type="text"]:focus { border-color: #4CAF50; }
+        .btn {
+            padding: 12px 0;
+            border-radius: 24px;
+            border: none;
+            background: #4CAF50;
+            color: white;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            width: 100%;
+            max-width: 320px;
+            min-height: 48px;
+            -webkit-appearance: none;
+            appearance: none;
+        }
+        .btn-next { background: #2196F3; }
+        .btn-retry { background: #4CAF50; margin-top: 8px; }
+        .btn:active { opacity: 0.8; }
+        .result { font-size: 1.8rem; font-weight: bold; text-align: center; }
+        .result.correct { color: #4CAF50; }
+        .result.wrong { color: #f44336; }
+        .answer-text { font-size: 1.1rem; color: #333; text-align: center; }
+        .hint-box { background: #fff; border-radius: 16px; padding: 16px; width: 100%; max-width: 320px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+        .hint-box h3 { color: #4CAF50; font-size: 0.9rem; margin-bottom: 8px; }
+        .hint-box p { font-size: 0.9rem; color: #555; line-height: 1.8; word-break: break-word; }
+        .hint-wip { color: #aaa; font-size: 0.8rem; margin-top: 6px; }
+        .score-bar { background: #fff; border-radius: 16px; padding: 12px 16px; width: 100%; max-width: 320px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+        .score-row { display: flex; justify-content: space-between; font-size: 0.85rem; color: #555; margin-bottom: 8px; gap: 12px; }
+        .progress-track { background: #e0e0e0; border-radius: 8px; height: 8px; width: 100%; }
+        .progress-fill { background: #4CAF50; border-radius: 8px; height: 8px; transition: width 0.3s; }
+        .loading { color: #aaa; font-size: 1rem; padding: 40px; text-align: center; }
+        .clear-box { text-align: center; padding: 20px; }
+        .clear-box h2 { color: #4CAF50; font-size: 1.4rem; margin-bottom: 8px; }
+        .clear-box p { color: #555; margin-bottom: 16px; }
+        .helper-note {
+            max-width: 360px;
+            margin: 0 auto;
+            padding: 0 16px 12px;
+            text-align: center;
+            color: #6a7a86;
+            font-size: 0.82rem;
+            line-height: 1.7;
+        }
+        @media (max-width: 380px) {
+            h1 { font-size: 1.15rem; padding: 14px 12px; }
+            .quiz-area { padding: 16px 12px; gap: 12px; }
+            .pokemon-image { width: 156px; height: 156px; }
+            .hint-box, .score-bar, .input-area, .btn { max-width: 100%; }
+            .result { font-size: 1.55rem; }
+            .answer-text { font-size: 1rem; }
+        }
+    </style>
+</head>
+<body>
+    <h1>🎮 ポケモン名前クイズ</h1>
+    <div class="tabs" id="tabs"></div>
+    <div class="quiz-area" id="quiz-area">
+        <p class="loading">上の地方を選んでスタート！</p>
+    </div>
+    <p class="helper-note" id="open-note"></p>
+
+<script>
+const etymologyData = {
+
+    // ══ カントー ══
+    1:   { roots: "「不思議（ふしぎ）」＋「種（たね）」／英語名：bulb（球根）＋dinosaur（恐竜）", memo: "背中の球根が不思議な種の証。英語名もバルブ（球根）＋恐竜で、両方ちゃんと意味がある！🌱" },
+    2:   { roots: "「不思議」＋「草」／英語名：ivy（ツタ）＋dinosaur（恐竜）", memo: "ツタが生えてきた恐竜、フシギソウ。ivy（ツタ）がそのまま進化のサインになってる🌿" },
+    3:   { roots: "「不思議」＋「花」／英語名：venus flytrap（ハエジゴク）＋dinosaur（恐竜）", memo: "大きな花が咲いた最終進化。英語名にハエジゴクが入ってるの、知ってた……？食虫植物感がある🌸" },
+    4:   { roots: "「火（ひ）」＋「蜥蜴（とかげ）」／英語名：char（炭にする）＋salamander（サンショウウオ）", memo: "ひ＋とかげ＝ヒトカゲ。英語名はサンショウウオを炭にするくらい熱いやつ、という意味🔥" },
+    5:   { roots: "「リザード（lizard）」／英語名：char（炭にする）＋chameleon（カメレオン）", memo: "炭にするカメレオン！カメレオンみたいに変幻自在になりながら炎を操る成長期🦎" },
+    6:   { roots: "「リザード（lizard）」＋「ドン（王）」／英語名：char（炭にする）＋lizard（トカゲ）", memo: "炭にするトカゲの王様。リザードン＝炎のトカゲ王、英語も日本語も王者の風格🐉" },
+    7:   { roots: "「銭亀（ぜにがめ）」（実在する亀）／英語名：squirrel（リス）＋turtle（カメ）", memo: "英語名がリス＋カメって知ってた？しっぽがリスみたいにふわふわだから！日本語はシンプルに銭亀🐢" },
+    8:   { roots: "「カメ」＋「ール」／英語名：war（戦争）＋turtle（カメ）", memo: "戦うカメ、wartortle。カメール＝戦闘モードに入ったカメ、だんだんかっこよくなってく⚔️" },
+    9:   { roots: "「カメ」＋「ックス」／英語名：blast（爆風）＋tortoise（リクガメ）", memo: "爆風を起こすリクガメ、blastoise。大砲カメックスは名前からも火力がにじみ出てる💥" },
+    10:  { roots: "「キャタピラー（caterpillar＝いもむし）」のもじり", memo: "いもむし（caterpillar）がそのまま名前に。キャタピーはcaterpillar＋eeでかわいくなった虫🐛" },
+    12:  { roots: "「バタフライ（butterfly＝蝶）」＋「フリー（free＝自由）」", memo: "自由に飛ぶ蝶！butterfly＋free＝Butterfree、繭から出て自由になった美しさ🦋" },
+    15:  { roots: "「ビー（bee＝蜂）」＋「ドリル」／英語名：bee＋drill", memo: "ドリルを持った蜂。スピアー＝槍、英語名も蜂ドリルでそのまんま、どっちも刺さりそう🐝" },
+    16:  { roots: "「ポッポ（鳩の鳴き声）」／英語名：pigeon（ハト）＋budgie（セキセイインコ）", memo: "ポッポって鳴くハトの鳴き声がそのまま名前に。英語名はハト＋インコのミックスバード🐦" },
+    18:  { roots: "「ピジョン（pigeon＝鳩）」＋「ット（jet）」／英語名：pigeon＋jet", memo: "ジェット機みたいに速いハト！ピジョット＝ジェットハト、スピード感が名前からも伝わる💨" },
+    19:  { roots: "「コ」＋「ラッタ（ratta＝ネズミ）」／英語名：rat＋attack", memo: "英語名はネズミ（rat）が攻撃（attack）してくる！コラッタ＝小さいネズミがバチバチ噛みついてくる🐭" },
+    20:  { roots: "「ラッタ（ratta＝ネズミ）」／英語名：rat＋eradicate（根絶する）", memo: "根絶するネズミ……怖い。進化してからの英語名の物騒さよ。ラッタ＝大きなネズミ🐀" },
+    25:  { roots: "「ピカピカ（光る）」＋「チュウ（ネズミの鳴き声）」", memo: "光るネズミ、説明不要。ピカピカ＋チュウ、シンプルすぎて最強の名前⚡" },
+    39:  { roots: "「プリン（ぷるぷるしたもの）」", memo: "ぷりんぷりんのまるまる歌うポケモン。プリンみたいにやわらかくてかわいい、触り心地よさそう🎵" },
+    54:  { roots: "「コダック（Kodak＝カメラブランド）」", memo: "頭痛で頭を抱えるアヒル。ぼーっとしたビジュアルがカメラブランドのイメージと重なる不思議な名前📸" },
+    115: { roots: "英語名：kangaroo（カンガルー）＋Genghis Khan（チンギスハン）", memo: "カンガルー＋チンギスハン……強すぎる組み合わせ。ガルーラは子どもをお腹に抱えた戦士の女王🦘" },
+    125: { roots: "英語名：electricity（電気）＋buzz（ブンブンいう音）", memo: "電気がブンブン鳴るポケモン。エレブー＝電気のブンブン、触ったらバチバチきそう⚡" },
+    133: { roots: "「イーブイ（evolve＝進化）」のもじり", memo: "進化（evolve）の可能性を秘めた子。どの子に進化させるかはあおい次第🌟" },
+    143: { roots: "「カビ（黴）」＋「ゴン（大きいもの）」", memo: "寝てばかりでカビが生えそうなほどのんびり屋。カビ＋ゴン＝カビゴン、名前が体型を表してる😴" },
+    150: { roots: "「ミュウ（Mew）」＋「ツー（two＝2番目）」", memo: "ミュウのDNAから生まれた2番目の存在。オリジナル（ミュウ）の次（two）だから「ミュウツー」💉" },
+
+    // ══ ジョウト ══
+    152: { roots: "「チコ（chico＝スペイン語で小さな子）」", memo: "スペイン語で「ちびちゃん」みたいな意味。見た目そのまま、小さくてかわいい草の赤ちゃん🌿" },
+    155: { roots: "「ヒノ（火の）」＋「アラシ（嵐）」", memo: "火の嵐！ヒノアラシ＝炎の嵐をまとった暴れん坊の子ウシ。名前の迫力がすごい🔥" },
+    158: { roots: "「ワニ（鰐）」＋「の子（のこ）」", memo: "ワニの子ども、そのまんま！ワニノコ＝ワニの子、これは絶対忘れない🐊" },
+    175: { roots: "「トゲ」＋「ピー（ひよこの鳴き声）」", memo: "トゲトゲのたまごから生まれるひよこ。ピーって鳴くトゲトゲちゃん🐣" },
+    196: { roots: "「エスパー（esper＝超能力者）」＋「イオン（ion＝エネルギー粒子）」", memo: "超能力エネルギーのイーブイ進化形。エスパー＋イオン、なんかかっこいい名前🔮" },
+    197: { roots: "「ブラック（black＝黒）」＋「ee（かわいい語尾）」", memo: "イーブイが闇夜に進化した黒いポケモン。ブラック＋かわいいee、闇に溶け込む神秘さ🌑" },
+    226: { roots: "「マンタ（manta ray＝マンタ）」＋「イン（in）」", memo: "空を飛ぶマンタ（エイ）ポケモン。マンタをかわいくしたマンタイン、大空を泳ぐイメージ🌊" },
+    370: { roots: "英語名：love（愛）＋discus（淡水魚・円盤）", memo: "愛の形のハート魚。ラブカス＝love＋ディスカス（魚の種類）、見た目も名前も愛でいっぱい💕" },
+
+    // ══ ホウエン ══
+    252: { roots: "「木（き）」＋「モリ（森）」", memo: "き＋もり＝キモリ、木と森が名前に。シュタッと森の中を走り回るイメージ🌳" },
+    254: { roots: "「樹海（じゅかい）」＋「イン」", memo: "樹海の奥に潜む最終進化。深い森の中に住んでそうな雰囲気、じゅかい＋イン🌲" },
+    255: { roots: "「あちゃ～（失敗した声）」＋「チャモ（chamo＝スペイン語でひよこ）」", memo: "ちょっとドジっ子なひよこポケモン。「あちゃ～」って言いながら炎を操る、かわいいミス魔🐤" },
+    258: { roots: "「ミズ（水）」＋「ゴロ（ゴロゴロのんびり）」", memo: "水辺でのんびりゴロゴロするカワウソ。みず＋ごろ＝ミズゴロウ、癒し系水ポケモン🦦" },
+    331: { roots: "「サボ」＋「ネア（nea）」→サボテン", memo: "砂漠のサボテンポケモン。チクチクトゲだらけのかわいいサボテンの子ども🌵" },
+    332: { roots: "「nocturnal（夜行性）」＋「cactus（サボテン）」", memo: "夜に活動する夜行性（nocturnal）サボテン（cactus）。昼は仮眠して夜に動き出すクールな子🌵🌙" },
+    333: { roots: "「チル（chill＝涼しい・のんびり）」＋「タリス（talisman＝お守り）」", memo: "幸せを運ぶ青い鳥。のんびり（チル）したお守り（タリス）、見てるだけで癒される🐦" },
+    350: { roots: "「ミロ（Venus de Milo＝ミロのヴィーナス）」＋「カロス（kalos＝美しい、ギリシャ語）」", memo: "ミロのヴィーナス像＋ギリシャ語の「美しい」で名前が完成。美の象徴を2つ重ねた最高のセンス✨" },
+    351: { roots: "英語名：forecast（天気予報）＋form（形）", memo: "天気予報（forecast）によって形（form）が変わるポケモン！ポワルン＝天気のカタチ☁️" },
+
+    // ══ シンオウ ══
+    387: { roots: "「苗（なえ）」＋「トル（tortoise＝カメ）」", memo: "苗木を背負った小さなカメ。なえ＋トル＝ナエトル、農家のカメみたいで愛着わく🌱🐢" },
+    390: { roots: "「ヒ（火）」＋「コ（子）」＋「ザル（猿）」", memo: "火を使う子ザル。ひ＋こ＋ざる＝ヒコザル、漢字にするとそのまま！🐒🔥" },
+    391: { roots: "「バチ（バチバチ叩く音）」＋「ンキー（monkey＝サル）」", memo: "バチバチ叩くモンキー！そのまんまの名前、格闘しながらバチバチやってる🥊🐒" },
+    393: { roots: "「ポッチャ（ぽっちゃり）」＋「マ」", memo: "まるっとぽっちゃりかわいいペンギン。ぽっちゃり（ポッチャ）から来てる、見た目そのまんま🐧" },
+    402: { roots: "英語名：cricket（コオロギ）＋tune（曲・メロディー）", memo: "コオロギが奏でるメロディー。コロトック＝コロコロ鳴くコオロギ、英語名は音楽するコオロギ🎵🐟" },
+    403: { roots: "「コリン（colleen＝若い女性）」", memo: "まだ小さくかわいい雷猫ポケモン。若くてかわいい（コリン）の名のまま、進化するとかっこよくなる⚡" },
+    414: { roots: "英語名：moth（蛾）＋him（彼に）", memo: "オスの蛾ポケモン。moth＋him＝彼（オス）の蛾、シンプルだけどちゃんとオスをさしてる🦋" },
+    442: { roots: "「ミカ（禍）」＋「ルゲ（scourge＝災い）」", memo: "禍（みか）と災い（ルゲ）が名前に。神社の壁に潜む呪いのポケモン、近づきたくない怖さ👻" },
+    448: { roots: "「ルカ（luca＝光のラテン語）」＋「リオ（rio＝川）」", memo: "光（ルカ）と流れ（リオ）が合わさった戦士。光る波紋を纏ったかっこいい格闘ポケモン⚔️" },
+    483: { roots: "英語名：diamond（ダイアモンド）＋dragon（龍）", memo: "ダイヤモンドのドラゴン。ディアルガ＝時間を操る伝説の竜、英語名からも輝きが伝わる💎🐉" },
+
+    // ══ イッシュ ══
+    495: { roots: "「ツタ（蔦）」＋「ージャ」", memo: "蔦が巻きついた草ヘビポケモン。ツタ＋ージャ＝ツタージャ、スラっとしておしゃれな草ヘビ🐍🌿" },
+    501: { roots: "「ミジュ（水じゅ）」＋「マル（丸）」", memo: "まるっとした水ポケモン。丸くてかわいい水の子、ミジュマル＝まあるい水の子🌊" },
+    504: { roots: "「ミネ（峰・山）」＋「ズミ（鼠）」", memo: "山に住むネズミポケモン。みね＋ずみ＝ミネズミ、山のネズミそのまんまシンプル！🐭⛰️" },
+    527: { roots: "英語名：woo（求婚する）＋bat（コウモリ）", memo: "求婚するコウモリ……！コロモリ＝コロコロ転がるコウモリ、英語名の方がちょっと面白い🦇" },
+    532: { roots: "「ドロ（泥）」＋「ッポ」", memo: "泥でできたポケモン。ドロドロの泥（ドロ）から生まれたずっしり重そうな子🏗️" },
+    541: { roots: "英語名：swaddle（細長い布で巻く）＋cocoon（繭）", memo: "布でぐるぐる巻かれた繭。クルマユ＝車のように丸まった繭、英語名は包まれた繭で同じイメージ🌀" },
+    570: { roots: "「ゾロ（zorro＝スペイン語でキツネ）」＋「ア」", memo: "スペイン語でキツネ（ゾロ）。仮面の怪傑ゾロみたいに変幻自在なキツネポケモン🦊" },
+    593: { roots: "英語名：jellyfish（クラゲ）＋magnificent（壮大な）", memo: "壮大なクラゲ。ブルンゲル＝ブルンブルン揺れるゲル（クラゲ）、英語名は雄大クラゲ！🪼" },
+    604: { roots: "「シビ（痺れる）」＋「ルドン」", memo: "電気でしびれさせるウナギポケモン。シビビ！っとしびれる感じ、触ったらやばいやつ⚡🐍" },
+
+    // ══ カロス ══
+    650: { roots: "「ハリ（張り・針）」＋「マロン（marron＝栗）」", memo: "針のような栗のポケモン。ハリ（針）＋マロン（栗）＝ハリマロン、トゲトゲ栗の防衛戦士🌰" },
+    653: { roots: "「フォックス（fox＝キツネ）」のもじり", memo: "小さなキツネポケモン。fox（キツネ）をかわいくしたフォッコ、魔法使いみたいな雰囲気🦊🔥" },
+    656: { roots: "「ケロ（カエルの声）」＋「マツ」", memo: "ケロケロ鳴くカエルポケモン。ケロ＋マツ、縄を使う忍者カエルのスタート形態🐸" },
+    669: { roots: "「フルール（fleur＝フランス語で花）」＋「ベ」", memo: "フランス語の花（fleur）から来てるのがカロスらしくておしゃれ。花のポケモンがフランス語なのはいい選択🌸" },
+    700: { roots: "「ニンフ（nymph＝妖精）」＋「ia（ラテン語的語尾）」", memo: "妖精（nymph）のようなイーブイ進化形。ふわっとしたピンクが最高、フェアリータイプにぴったり💕" },
+
+    // ══ アローラ ══
+    722: { roots: "「モク（木・霧）」＋「ロー」", memo: "霧の中に現れる木のフクロウポケモン。霧と木、両方の「もく」がかかってるアローラらしさ🦉🌿" },
+    725: { roots: "「ニャー（猫の声）」＋「ビー（fire？）」", memo: "炎を操るネコポケモン。ニャー（ネコ）＋ビー（炎）、炎ネコのかわいい始まり形態🔥🐱" },
+    728: { roots: "「アシ（葦・足）」＋「マリ（mari＝海）」", memo: "海辺に住む水のポケモン。アシ（足・葦）＋マリ（海）、浜辺でちゃぷちゃぷしてるイメージ🌊" },
+    746: { roots: "「ヨワ（弱）」＋「シ」", memo: "弱（よわ）＋し＝ヨワシ。1匹だと弱いけど群れると最強！弱さが名前になってるのに最終的に強い🐟" },
+    778: { roots: "「ミミ（耳）」＋「ッキュ（キュッ）」", memo: "耳がそっくりなものに化けるポケモン。ミミ＝耳で、キュッと耳をくっつける感じが名前に👂" },
+    800: { roots: "「ルナ（luna＝月）」＋「アーラ（āla）」", memo: "月（luna）の光を操る神秘の伝説ポケモン。ルナ＝月、宇宙の静けさと神秘が名前に込められてる🌙" },
+    805: { roots: "英語名：stack（積む）＋attack（攻撃）", memo: "積み上げて攻撃するポケモン。ツンデツンデ＝積んで積んで、英語名stackattackもそのまんま！🧱" },
+
+    // ══ ガラル ══
+    810: { roots: "「サル（猿）」＋「ノリ（海苔）」", memo: "海苔みたいな草をまとったサルポケモン。サル＋ノリ＝サルノリ、海苔をかぶったやんちゃ猿🐒🌿" },
+    813: { roots: "「ヒ（火）」＋「バニー（bunny＝うさぎ）」", memo: "炎を操るうさぎポケモン。ひ＋バニー＝ヒバニー、火の玉ウサギ！進化するとかなりかっこよくなる🐰🔥" },
+    814: { roots: "「rabbit（ラビット）」＋「foot（足）」", memo: "足を鍛えてエースを目指すうさぎ。rabbit＋foot、足が武器のうさぎ、その先にエースバーンが待ってる🐰👟" },
+    816: { roots: "「メソメソ（泣き虫の様子）」＋「ン」", memo: "いつも泣いてるカメレオンポケモン。メソメソ泣く「メッソン」、涙目がトレードマーク😢" },
+    817: { roots: "「ジメジメ（湿っぽい・陰気）」＋「カメレオン」", memo: "泣き虫メッソンがジメジメな思春期に突入！でも最後はインテレオンというクールなインテリに進化する成長物語🦎💧" },
+    818: { roots: "「インテリ（intellect＝知性）」＋「オン（イオン）」", memo: "スナイパーみたいな知性派カメレオン。ジメジメしてたメッソンの最終形がこんなにクールになるとは🎯" },
+    829: { roots: "「ワタ（綿）」＋「シラ（白）」", memo: "ふわふわ綿毛の白いポケモン。ワタ（綿）＋シラ（白）、触り心地が最高によさそうなふわふわ☁️" },
+    835: { roots: "「パチ（パチパチ弾ける音）」＋「リス（りす）」", memo: "電気でパチパチはじけるリスポケモン。パチ＋リス＝パチリス、パチパチするリス、かわいくてずるい⚡🐿️" },
+    884: { roots: "「ドラパ（drape＝布を垂らす）」＋「ルト」", memo: "翼を布のように広げて滑空するドラゴン。drape（ドレープ）からきた名前、優雅に空を舞うイメージ🐉" },
+    889: { roots: "英語名：The＋magenta（マゼンタ＝赤紫色）", memo: "マゼンタ色の盾のポケモン。ザマゼンタ＝「あの」マゼンタ、盾で守護する伝説の色🛡️" },
+
+    // ══ パルデア ══
+    906: { roots: "「ニャ」（猫の鳴き声）＋「オハ」（お葉っぱ）", memo: "葉っぱをまとった草タイプの猫！「ニャっ」て鳴きながら葉っぱをもふもふするイメージ🌿" },
+    907: { roots: "「ホゲ～」（間の抜けた声）＋「ータ」（アリゲーター）", memo: "ぼんやりしてそうなワニの赤ちゃん。あくびしたら火が出そうな、そのぼけっとした感じが「ホゲ～」🔥" },
+    908: { roots: "「クワッ」（アヒルの鳴き声）", memo: "クワッて鳴くアヒルポケモン。鳴き声がそのまま名前！これは絶対忘れない🦆" },
+    909: { roots: "「ニャ」（猫）＋「ローテ」（rotate＝回転）", memo: "くるくる回転しながら葉っぱを操るアクロバット猫。ニャローテ＝回転する猫、そのまま！🌀" },
+    910: { roots: "「マスカラ」（目元のメイク）＋「カーニャ」（スペイン語で茎）", memo: "仮面で素顔を隠す草の忍者。マスカラで目を飾るみたいに、仮面で本当の姿を隠してる🎭" },
+    911: { roots: "「アチチ」（熱い！）＋「ゲータ」（アリゲーター）", memo: "アチアチ熱いワニ！「あちっ！」て言いたくなるほど燃えてる、ホゲータが成長した姿🔥" },
+    912: { roots: "「ラウド」（loud＝大声）＋「ボーン」（bone＝骨）", memo: "大声で歌う骸骨ポケモン。うるさい（ラウド）骨（ボーン）、名前がそのまま自己紹介してる🎤" },
+    913: { roots: "「ウェルカム」＋「カモ」（鴨）", memo: "ウェルカム！と迎えてくれる紳士な鴨。クワッスがスーツを着て成長したイメージ🦆🎩" },
+    914: { roots: "「ウェーブ」（wave＝波）＋「ルカモ」", memo: "波のように全身でダンスする鴨の最終進化。ウェーブがめちゃくちゃ映えそう💃" },
+    915: { roots: "「パフューム」（perfume＝香水）＋「トン」（豚）", memo: "香水（パフューム）をまとった豚（トン）。においが武器のおしゃれ豚！🐷" },
+    916: { roots: "「ヘイ！」（掛け声）＋「ラッシャ」（突進）", memo: "ヘイ！と叫びながら突っ込んでくるイノシシポケモン。掛け声がそのまま名前になった力強さ💪" },
+    917: { roots: "「スコビル」（Scoville＝唐辛子の辛さの単位）＋「ラン」（蘭）", memo: "辛さを測る単位「スコビル」が名前に！かわいい花なのに激辛、見た目と中身のギャップがすごい🌶️" },
+    918: { roots: "「タマ」（球）＋「ンチュラ」（tarantula＝タランチュラ）", memo: "丸くてもふもふのタランチュラ。タマ（球）＋タランチュラ、怖いはずなのにまるくてかわいい🕷️" },
+    919: { roots: "「ケイト」（kite＝凧）＋「イド」", memo: "糸を使って空を舞うクモポケモン。凧（ケイト）のように風に乗る、タマンチュラが大きくなった姿🪁" },
+    920: { roots: "「ミミ（耳）」＋「ズウ（象の鳴き声）」", memo: "大きな耳の象ポケモン。ミミ＝耳、ズウ＝ゾウの音、シンプルでそのまんま！🐘" },
+    921: { roots: "「ドオー」（どーんと重い音）", memo: "どっしり重くて存在感のあるポケモン。「ドオー！」ってずっしりした音が名前になったイメージ" },
+    922: { roots: "「カル（軽い）」＋「ラビ（rabbit＝うさぎ）」", memo: "軽やかに跳ねるうさぎポケモン。カル（軽）＋ラビ（うさぎ）、軽いうさぎそのまま！🐰" },
+    923: { roots: "「ラビ（rabbit）」＋「フット（foot＝足）」", memo: "足技が得意なうさぎの進化形。蹴り技を使いこなすキックボクサーうさぎ🥊🐰" },
+}; 
+
+const regions = [
+    { name: 'カントー', start: 1,   end: 151  },
+    { name: 'ジョウト', start: 152, end: 251  },
+    { name: 'ホウエン', start: 252, end: 386  },
+    { name: 'シンオウ', start: 387, end: 493  },
+    { name: 'イッシュ', start: 494, end: 649  },
+    { name: 'カロス',   start: 650, end: 721  },
+    { name: 'アローラ', start: 722, end: 809  },
+    { name: 'ガラル',   start: 810, end: 905  },
+    { name: 'パルデア', start: 906, end: 1025 },
+];
+
+let currentRegion = null;
+let currentRegionIndex = null;
+let currentPokemon = null;
+let pool = [];
+let poolIndex = 0;
+let correctCount = 0;
+let answered = false;
+
+const tabsEl = document.getElementById('tabs');
+const openNoteEl = document.getElementById('open-note');
+
+if (location.protocol === 'file:') {
+    openNoteEl.innerHTML = 'ファイルを直接開くと、ポケモン情報の読み込みが止まることがあります。<br>あとで Netlify Drop などに載せて https で開くと安定しやすいよ';
+}
+
+regions.forEach((region, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'tab';
+    btn.textContent = region.name;
+    btn.onclick = () => selectRegion(i);
+    tabsEl.appendChild(btn);
+});
+
+function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+}
+
+function selectRegion(index) {
+    currentRegion = regions[index];
+    currentRegionIndex = index;
+    correctCount = 0;
+    poolIndex = 0;
+    pool = [];
+    for (let i = currentRegion.start; i <= currentRegion.end; i++) pool.push(i);
+    shuffle(pool);
+    document.querySelectorAll('.tab').forEach((t, i) => {
+        t.classList.toggle('active', i === index);
+    });
+    loadNextPokemon();
+}
+
+async function loadNextPokemon() {
+    if (poolIndex >= pool.length) { showClear(); return; }
+    document.getElementById('quiz-area').innerHTML = '<p class="loading">よみこみ中…</p>';
+    answered = false;
+    const id = pool[poolIndex];
+    poolIndex++;
+    try {
+        const [pokeRes, speciesRes] = await Promise.all([
+            fetch(`https://pokeapi.co/api/v2/pokemon/${id}`),
+            fetch(`https://pokeapi.co/api/v2/pokemon-species/${id}`)
+        ]);
+
+        if (!pokeRes.ok || !speciesRes.ok) {
+            throw new Error('API response was not ok');
+        }
+
+        const pokeData = await pokeRes.json();
+        const speciesData = await speciesRes.json();
+        const jaName =
+            speciesData.names.find(n => n.language.name === 'ja-Hrkt')?.name ||
+            speciesData.names.find(n => n.language.name === 'ja')?.name ||
+            pokeData.name;
+        const imageUrl =
+            pokeData.sprites.other['official-artwork'].front_default ||
+            pokeData.sprites.front_default;
+        currentPokemon = { id, name: jaName, imageUrl };
+        renderQuiz();
+    } catch(e) {
+        console.error(e);
+        document.getElementById('quiz-area').innerHTML = `
+            <p class="loading">読み込みエラー。もう一度タブを押してみてね。</p>
+            <p class="hint-wip" style="max-width:320px; text-align:center; line-height:1.7;">
+                ${location.protocol === 'file:'
+                    ? 'ファイルを直接開いていると、外部APIの読み込みが止まることがあります。<br>このHTMLを https で開ける場所に置くと動きやすいよ'
+                    : '通信状態を確認して、もう一度試してみてね'}
+            </p>`;
+    }
+}
+
+function renderScoreBar(afterAnswer = false) {
+    const done = afterAnswer ? poolIndex : poolIndex - 1;
+    const pct = Math.round((done / pool.length) * 100);
+    return `
+        <div class="score-bar">
+            <div class="score-row">
+                <span>✅ ${correctCount}問正解</span>
+                <span>${done} / ${pool.length}匹</span>
+            </div>
+            <div class="progress-track">
+                <div class="progress-fill" style="width:${pct}%"></div>
+            </div>
+        </div>`;
+}
+
+function renderQuiz() {
+    document.getElementById('quiz-area').innerHTML = `
+        ${renderScoreBar(false)}
+        <p class="pokemon-number">No.${currentPokemon.id}</p>
+        <img class="pokemon-image" src="${currentPokemon.imageUrl}" alt="ポケモン" />
+        <div class="input-area">
+            <input type="text" id="name-input" placeholder="名前をひらがな・カタカナで入力" />
+            <button class="btn" onclick="checkAnswer()">こたえる</button>
+        </div>`;
+    document.getElementById('name-input').addEventListener('keydown', e => {
+        if (e.key === 'Enter' && !answered) checkAnswer();
+    });
+}
+
+function generateHint(name, id) {
+    const data = etymologyData[id];
+    if (data) {
+        return `<strong>📖 なまえのルーツ</strong><br>${data.roots}<br><br>💡 ${data.memo}`;
+    }
+    const lines = [`📏 ${name.length}文字のなまえ`, `🔤 「${name[0]}」からはじまる`];
+    const blocks = name.match(/.{1,3}/g) || [];
+    if (blocks.length > 1) lines.push(`✂️ 区切ると「${blocks.join(' ／ ')}」`);
+    if (/[ャュョっ]/.test(name)) lines.push(`💬 小さい文字が入ってるよ`);
+    if (/[ー]/.test(name)) lines.push(`〜 のばす音「ー」が入ってるよ`);
+    return lines.join('<br>') + '<br><span class="hint-wip">※ 語源情報は準備中だよ</span>';
+}
+
+function checkAnswer() {
+    if (answered) return;
+    answered = true;
+    const input = document.getElementById('name-input');
+    const userAnswer = input.value.trim();
+    const normalize = s => s.replace(/[\u3041-\u3096]/g, c =>
+        String.fromCharCode(c.charCodeAt(0) + 0x60));
+    const correct = normalize(userAnswer) === normalize(currentPokemon.name);
+    if (correct) correctCount++;
+    document.getElementById('quiz-area').innerHTML = `
+        ${renderScoreBar(true)}
+        <p class="pokemon-number">No.${currentPokemon.id}</p>
+        <img class="pokemon-image" src="${currentPokemon.imageUrl}" alt="${currentPokemon.name}" />
+        <p class="result ${correct ? 'correct' : 'wrong'}">${correct ? '⭕ せいかい！' : '❌ ざんねん…'}</p>
+        <p class="answer-text">こたえ：<strong>${currentPokemon.name}</strong></p>
+        <div class="hint-box">
+            <h3>💡 おぼえ方</h3>
+            <p>${generateHint(currentPokemon.name, currentPokemon.id)}</p>
+        </div>
+        <button class="btn btn-next" onclick="loadNextPokemon()">つぎへ →</button>`;
+}
+
+function showClear() {
+    document.getElementById('quiz-area').innerHTML = `
+        <div class="clear-box">
+            <h2>🎉 全${pool.length}匹クリア！</h2>
+            <p>正解数：${correctCount} / ${pool.length}問<br>おつかれさまでした💚</p>
+            <button class="btn btn-retry" onclick="selectRegion(${currentRegionIndex})">もう一回チャレンジ</button>
+        </div>`;
+}
+</script>
+</body>
+</html>
